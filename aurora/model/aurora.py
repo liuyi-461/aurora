@@ -279,7 +279,9 @@ class Aurora(torch.nn.Module):
         # Get the first parameter. We'll derive the data type and device from this parameter.
         p = next(self.parameters())
         batch = batch.type(p.dtype)
+        # print("forward 输入2t均值:", batch.surf_vars["2t"].mean().item())
         batch = batch.normalise(surf_stats=self.surf_stats)
+        # print("forward 标准化输入2t均值:", batch.surf_vars["2t"].mean().item())
         batch = batch.crop(patch_size=self.patch_size)
         batch = batch.to(p.device)
 
@@ -292,10 +294,27 @@ class Aurora(torch.nn.Module):
 
         # Insert batch and history dimension for static variables.
         B, T = next(iter(batch.surf_vars.values())).shape[:2]
-        batch = dataclasses.replace(
-            batch,
-            static_vars={k: v[None, None].repeat(B, T, 1, 1) for k, v in batch.static_vars.items()},
-        )
+        # batch = dataclasses.replace(
+        #     batch,
+        #     static_vars={
+        #         k: v[None, None].repeat(B, T, 1, 1)
+        #         for k, v in batch.static_vars.items()
+        #     },        # )
+        # 修改为检测静态变量的维度并相应处理：
+        static_vars_processed = {}
+        for k, v in batch.static_vars.items():
+            # 检查是否已经有批次和时间维度
+            if len(v.shape) == 2:  # [H, W]形状
+                static_vars_processed[k] = v[None, None].repeat(B, T, 1, 1)  # 变成[B, T, H, W]
+            elif len(v.shape) == 3:  # [T, H, W]形状
+                # 添加批次维度，保留时间维度
+                static_vars_processed[k] = v[None].repeat(B, 1, 1, 1)  # 变成[B, T, H, W]
+            elif len(v.shape) == 4:  # 已经是[B, T, H, W]形状
+                static_vars_processed[k] = v
+            else:
+                raise ValueError(f"不支持的静态变量维度: {v.shape}")
+
+        batch = dataclasses.replace(batch, static_vars=static_vars_processed)
 
         # Apply some transformations before feeding `batch` to the encoder. We'll later want to
         # refer to the original batch too, so rename the variable.

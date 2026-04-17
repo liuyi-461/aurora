@@ -92,13 +92,29 @@ def pos_scale_enc_grid(
     grid_h = F.avg_pool2d(grid[:, 0], patch_dims)
     grid_w = F.avg_pool2d(grid[:, 1], patch_dims)
 
+    # # Compute the square root of the area of the patches specified by the latitude-longitude
+    # # grid.
+    # grid_lat_max = F.max_pool2d(grid[:, 0], patch_dims)
+    # grid_lat_min = -F.max_pool2d(-grid[:, 0], patch_dims)
+    # grid_lon_max = F.max_pool2d(grid[:, 1], patch_dims)
+    # grid_lon_min = -F.max_pool2d(-grid[:, 1], patch_dims)
+    # root_area = patch_root_area(grid_lat_min, grid_lon_min, grid_lat_max, grid_lon_max)
+
     # Compute the square root of the area of the patches specified by the latitude-longitude
-    # grid.
-    grid_lat_max = F.max_pool2d(grid[:, 0], patch_dims)
-    grid_lat_min = -F.max_pool2d(-grid[:, 0], patch_dims)
-    grid_lon_max = F.max_pool2d(grid[:, 1], patch_dims)
-    grid_lon_min = -F.max_pool2d(-grid[:, 1], patch_dims)
-    root_area = patch_root_area(grid_lat_min, grid_lon_min, grid_lat_max, grid_lon_max)
+    # grid. For single-pixel patches (patch_dims == (1,1)) lat_max == lat_min (and similarly
+    # for lon), which would make patch_root_area assert. In that special case skip the area
+    # computation and use zeros (scale input will be zero).
+    B = grid_h.shape[0]
+    if patch_dims[0] == 1 and patch_dims[1] == 1:
+        # number of patches per batch
+        L = grid_h.reshape(B, -1).shape[1]
+        root_area = torch.zeros((B, L), device=grid.device, dtype=grid.dtype)
+    else:
+        grid_lat_max = F.max_pool2d(grid[:, 0], patch_dims)
+        grid_lat_min = -F.max_pool2d(-grid[:, 0], patch_dims)
+        grid_lon_max = F.max_pool2d(grid[:, 1], patch_dims)
+        grid_lon_min = -F.max_pool2d(-grid[:, 1], patch_dims)
+        root_area = patch_root_area(grid_lat_min, grid_lon_min, grid_lat_max, grid_lon_max)
 
     # Use half of dimensions for the latitudes of the midpoints of the patches and the other
     # half for the longitudes. Before computing the encodings, flatten over the spatial dimensions.

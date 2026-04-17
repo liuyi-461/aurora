@@ -331,19 +331,51 @@ class Perceiver3DEncoder(nn.Module):
         # Concatenate the surface level with the amospheric levels.
         x = torch.cat((x_surf.unsqueeze(1), x_atmos), dim=1)
 
-        # Add position and scale embeddings to the 3D tensor.
-        pos_encode, scale_encode = pos_scale_enc(
-            self.embed_dim,
-            lat,
-            lon,
-            self.patch_size,
-            pos_expansion=pos_expansion,
-            scale_expansion=scale_expansion,
-        )
+        # # Add position and scale embeddings to the 3D tensor.
+        # pos_encode, scale_encode = pos_scale_enc(
+        #     self.embed_dim,
+        #     lat,
+        #     lon,
+        #     self.patch_size,
+        #     pos_expansion=pos_expansion,
+        #     scale_expansion=scale_expansion,
+        # )
+
+        # pos_encode =
+        # # Encodings are (L, D).
+        # pos_encode = self.pos_embed(pos_encode[None, None, :].to(dtype=dtype))
+        # # scale_encode = self.scale_embed(scale_encode[None, None, :].to(dtype=dtype))
+        # # x = x + pos_encode + scale_encode
+        # x = x + pos_encode
+
+        # Compute positional encoding. If patch_size == 1 skip computing/adding scale encoding
+        # (single-cell patches lead to degenerate patch-area; skip avoids instability).
+        if self.patch_size == 1:
+            pos_encode, _ = pos_scale_enc(
+                self.embed_dim,
+                lat,
+                lon,
+                self.patch_size,
+                pos_expansion=pos_expansion,
+                scale_expansion=scale_expansion,
+            )
+        else:
+            pos_encode, scale_encode = pos_scale_enc(
+                self.embed_dim,
+                lat,
+                lon,
+                self.patch_size,
+                pos_expansion=pos_expansion,
+                scale_expansion=scale_expansion,
+            )
+
         # Encodings are (L, D).
         pos_encode = self.pos_embed(pos_encode[None, None, :].to(dtype=dtype))
-        scale_encode = self.scale_embed(scale_encode[None, None, :].to(dtype=dtype))
-        x = x + pos_encode + scale_encode
+        x = x + pos_encode
+        # 如果需要在 patch_size > 1 时加入 scale embedding，可以取消下面注释：
+        if self.patch_size > 1:
+            scale_encode = self.scale_embed(scale_encode[None, None, :].to(dtype=dtype))
+            x = x + scale_encode
 
         # Flatten the tokens.
         x = x.reshape(B, -1, self.embed_dim)  # (B, C + 1, L, D) to (B, L', D)

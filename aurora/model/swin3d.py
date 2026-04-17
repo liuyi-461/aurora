@@ -4,6 +4,8 @@ Code adapted from
 
     https://github.com/microsoft/Swin-Transformer/blob/main/models/swin_transformer_v2.py
 
+    liuyi 20260104把wrapped设为False,表示不考虑图像左右连通的情况。【区域模型本身就经度不联通】
+
 """
 
 import itertools
@@ -309,7 +311,7 @@ def compute_3d_shifted_window_mask(
     ss: tuple[int, int, int],
     device: torch.device,
     dtype: torch.dtype = torch.bfloat16,
-    warped: bool = True,
+    warped: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Computes the mask of each window for the shifted-window attention.
 
@@ -443,7 +445,7 @@ class Swin3DTransformerBlock(nn.Module):
         c: torch.Tensor,
         res: tuple[int, int, int],
         rollout_step: int,
-        warped: bool = True,
+        warped: bool = False,
     ) -> torch.Tensor:
         """Run the block.
 
